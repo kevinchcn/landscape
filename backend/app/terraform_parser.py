@@ -1,0 +1,175 @@
+import json
+import re
+from typing import Dict, List, Any, Optional
+import hcl2
+
+class TerraformParser:
+    """Terraform配置解析器"""
+    
+    # 阿里云资源类型映射
+    ALIYUN_RESOURCE_TYPES = {
+        'alicloud_instance': 'ecs',
+        'alicloud_vpc': 'vpc',
+        'alicloud_vswitch': 'vswitch',
+        'alicloud_slb': 'slb',
+        'alicloud_db_instance': 'rds',
+        'alicloud_kvstore_instance': 'redis',
+        'alicloud_oss_bucket': 'oss',
+        'alicloud_nas_file_system': 'nas',
+        'alicloud_security_group': 'security_group'
+    }
+    
+    def parse_terraform(self, tf_content: str) -> Dict[str, Any]:
+        """解析Terraform配置"""
+        try:
+            # 尝试解析为HCL2
+            parsed = hcl2.loads(tf_content)
+            return self._extract_resources_from_hcl(parsed)
+        except Exception as e:
+            # 如果HCL解析失败，尝试JSON格式
+            try:
+                return self._extract_resources_from_json(tf_content)
+            except Exception:
+                raise ValueError(f"无法解析Terraform配置: {str(e)}")
+    
+    def _extract_resources_from_hcl(self, hcl_data: Dict) -> Dict[str, Any]:
+        """从HCL数据提取资源"""
+        resources = []
+        relationships = []
+        
+        # 提取资源
+        if 'resource' in hcl_data:
+            for resource_type, resource_instances in hcl_data['resource'].items():
+                if resource_type in self.ALIYUN_RESOURCE_TYPES:
+                    for instance_name, config in resource_instances.items():
+                        resource = self._create_resource_object(
+                            resource_type, instance_name, config
+                        )
+                        resources.append(resource)
+        
+        # 构建依赖关系
+        relationships = self._build_dependencies(resources, hcl_data)
+        
+        return {
+            'resources': resources,
+            'relationships': relationships,
+            'metadata': {
+                'resource_count': len(resources),
+                'resource_types': list(set(r['type'] for r in resources))
+            }
+        }
+    
+    def _extract_resources_from_json(self, json_content: str) -> Dict[str, Any]:
+        """从JSON格式的terraform plan提取资源"""
+        try:
+            plan_data = json.loads(json_content)
+            resources = []
+            
+            # 从terraform plan输出中提取资源
+            if 'planned_values' in plan_data and 'root_module' in plan_data['planned_values']:
+                resources = self._extract_from_plan(plan_data['planned_values']['root_module'])
+            
+            return {
+                'resources': resources,
+                'relationships': [],
+                'metadata': {
+                    'resource_count': len(resources),
+                    'resource_types': list(set(r['type'] for r in resources))
+                }
+            }
+        except json.JSONDecodeError:
+            raise ValueError("无效的JSON格式")
+    
+    def _create_resource_object(self, resource_type: str, instance_name: str, config: Dict) -> Dict:
+        """创建资源对象"""
+        # 提取资源名称
+        name = config.get('name', 
+                 config.get('instance_name', 
+                   config.get('tags', {}).get('name', instance_name)))
+        
+        return {
+            'id': f"{resource_type}.{instance_name}",
+            'type': resource_type,
+            'name': name,
+            'display_name': self._get_display_name(resource_type),
+            'category': self.ALIYUN_RESOURCE_TYPES.get(resource_type, 'unknown'),
+            'attributes': config,
+            'region': config.get('region', 'cn-beijing')
+        }
+    
+    def _get_display_name(self, resource_type: str) -> str:
+        """获取资源显示名称"""
+        display_names = {
+            'alicloud_instance': 'ECS实例',
+            'alicloud_vpc': 'VPC',
+            'alicloud_vswitch': '虚拟交换机',
+            'alicloud_slb': '负载均衡',
+            'alicloud_db_instance': 'RDS实例',
+            'alicloud_kvstore_instance': 'Redis实例',
+            'alicloud_oss_bucket': 'OSS存储桶',
+            'alicloud_nas_file_system': 'NAS文件系统',
+            'alicloud_security_group': '安全组'
+        }
+        return display_names.get(resource_type, resource_type)
+    
+    def _build_dependencies(self, resources: List[Dict], hcl_data: Dict) -> List[Dict]:
+        """构建资源依赖关系"""
+        relationships = []
+        resource_refs = {r['id']: r for r in resources}
+        
+        for resource in resources:
+            # 查找依赖引用
+            dependencies = self._find_dependencies(resource['attributes'])
+            for dep_ref in dependencies:
+                if dep_ref in resource_refs:
+                    relationships.append({
+                        'from': resource['id'],
+                        'to': dep_ref,
+                        'type': 'dependency'
+                    })
+        
+        return relationships
+    
+    def _find_dependencies(self, attributes: Dict) -> List[str]:
+        """在属性中查找依赖引用"""
+        dependencies = []
+        
+        def extract_refs(obj):
+            if isinstance(obj, dict):
+                for value in obj.values():
+                    extract_refs(value)
+            elif isinstance(obj, list):
+                for item in obj:
+                    extract_refs(item)
+            elif isinstance(obj, str) and re.match(r'^\$\{.*\}$', obj):
+                # 提取形如 ${alicloud_vpc.main.id} 的引用
+                matches = re.findall(r'alicloud_\w+\.\w+', obj)
+                dependencies.extend(matches)
+        
+        extract_refs(attributes)
+        return list(set(dependencies))
+    
+    def _extract_from_plan(self, root_module: Dict) -> List[Dict]:
+        """从terraform plan的root_module提取资源"""
+        resources = []
+        
+        def process_module(module, prefix=""):
+            if 'resources' in module:
+                for resource in module['resources']:
+                    if resource['type'] in self.ALIYUN_RESOURCE_TYPES:
+                        resources.append({
+                            'id': resource['address'],
+                            'type': resource['type'],
+                            'name': resource.get('name', resource['address']),
+                            'display_name': self._get_display_name(resource['type']),
+                            'category': self.ALIYUN_RESOURCE_TYPES.get(resource['type'], 'unknown'),
+                            'attributes': resource.get('values', {}),
+                            'region': resource.get('values', {}).get('region', 'cn-beijing')
+                        })
+            
+            if 'child_modules' in module:
+                for child_module in module['child_modules']:
+                    process_module(child_module, f"{prefix}{module.get('address', '')}.")
+        
+        process_module(root_module)
+        return resources
