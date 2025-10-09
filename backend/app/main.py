@@ -8,6 +8,7 @@ from .config import settings
 from .terraform_parser import TerraformParser
 from .canvas_generator import CanvasGenerator
 from .grafana_client import GrafanaClient
+from .terraform_regex_parser import TerraformRegexParser
 
 app = FastAPI(
     title="Terraform Canvas Generator",
@@ -28,42 +29,78 @@ app.add_middleware(
 terraform_parser = TerraformParser()
 canvas_generator = CanvasGenerator()
 grafana_client = GrafanaClient()
+terraform_regex_parser = TerraformRegexParser()
 
 @app.get("/")
 async def root():
-    return {"message": "Terraform Canvas Generator API"}
+    return {"message": "Terraform Canvas Generator API", "status": "healthy"}
 
 @app.get("/health")
 async def health_check():
     """健康检查"""
-    grafana_healthy = grafana_client.test_connection()
-    return {
-        "status": "healthy",
-        "grafana_connected": grafana_healthy,
-        "prometheus_datasource": grafana_client.search_data_source() if grafana_healthy else False
-    }
+    try:
+        grafana_healthy = grafana_client.test_connection()
+        prometheus_ds = grafana_client.search_data_source() if grafana_healthy else False
+        
+        return {
+            "status": "healthy",
+            "service": "terraform-canvas-generator",
+            "version": "1.0.0",
+            "grafana_connected": grafana_healthy,
+            "prometheus_datasource": prometheus_ds
+        }
+    except Exception as e:
+        return {
+            "status": "unhealthy",
+            "error": str(e)
+        }
 
 @app.post("/api/parse-terraform")
 async def parse_terraform(file: UploadFile = File(...)):
     """解析Terraform配置"""
     try:
+        # 检查文件类型
+        if not file.filename or not (file.filename.endswith('.tf') or file.filename.endswith('.json')):
+            raise HTTPException(status_code=400, detail="只支持 .tf 或 .json 文件")
+        
         content = await file.read()
         tf_content = content.decode('utf-8')
         
-        result = terraform_parser.parse_terraform(tf_content)
+        print(f"Received Terraform file: {file.filename}")  # 调试信息
+        
+        # 首先尝试使用主解析器
+        try:
+            result = terraform_parser.parse_terraform(tf_content)
+            print("Primary parser succeeded")  # 调试信息
+        except Exception as primary_error:
+            print(f"Primary parser failed: {primary_error}")  # 调试信息
+            # 主解析器失败时使用备用解析器
+            try:
+                result = terraform_regex_parser.parse_terraform(tf_content)
+                print("Fallback parser succeeded")  # 调试信息
+                result['parser_used'] = 'regex_fallback'
+            except Exception as fallback_error:
+                print(f"Fallback parser also failed: {fallback_error}")  # 调试信息
+                raise ValueError(f"所有解析方法都失败: {primary_error}")
+        
         return JSONResponse(content=result)
         
-    except Exception as e:
+    except ValueError as e:
         raise HTTPException(status_code=400, detail=f"解析失败: {str(e)}")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"服务器错误: {str(e)}")
 
 @app.post("/api/generate-canvas")
-async def generate_canvas(
-    terraform_data: dict,
-    title: str = Form("基础设施监控")
-):
+async def generate_canvas(terraform_data: dict):
     """生成Canvas配置"""
     try:
-        canvas_config = canvas_generator.generate_canvas(terraform_data, title)
+        title = terraform_data.get('title', '基础设施监控')
+        data = terraform_data.get('terraform_data', {})
+        
+        if not data:
+            raise HTTPException(status_code=400, detail="缺少 terraform_data")
+            
+        canvas_config = canvas_generator.generate_canvas(data, title)
         return JSONResponse(content=canvas_config)
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"生成Canvas失败: {str(e)}")
@@ -74,15 +111,19 @@ async def deploy_to_grafana(canvas_config: dict):
     try:
         # 测试Grafana连接
         if not grafana_client.test_connection():
-            raise HTTPException(status_code=503, detail="无法连接到Grafana")
+            raise HTTPException(status_code=503, detail="无法连接到Grafana，请检查配置")
         
         # 创建Dashboard
         dashboard_url = grafana_client.create_dashboard(canvas_config)
         
         if dashboard_url:
-            return {"success": True, "url": dashboard_url}
+            return {
+                "success": True, 
+                "url": dashboard_url,
+                "message": "监控大屏部署成功"
+            }
         else:
-            raise HTTPException(status_code=500, detail="创建Dashboard失败")
+            raise HTTPException(status_code=500, detail="创建Dashboard失败，请检查Grafana API Key")
             
     except HTTPException:
         raise
@@ -111,7 +152,8 @@ async def process_and_deploy(
             "success": True,
             "url": dashboard_url,
             "resource_count": len(terraform_data['resources']),
-            "resource_types": terraform_data['metadata']['resource_types']
+            "resource_types": terraform_data['metadata']['resource_types'],
+            "message": "Terraform配置解析并部署成功"
         }
         
     except Exception as e:

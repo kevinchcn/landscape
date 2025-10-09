@@ -4,7 +4,7 @@ services:
   backend:
     build: ./backend
     ports:
-      - "8000:8000"
+      - "18000:8000"
     environment:
       - GRAFANA_URL=http://grafana:3000
       - GRAFANA_API_KEY=${GRAFANA_API_KEY}
@@ -12,25 +12,33 @@ services:
       - DEBUG=True
     volumes:
       - ./backend:/app
-    depends_on:
-      - grafana
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
     networks:
       - monitoring
 
   frontend:
-    build: ./frontend
+    build: 
+      context: ./frontend
+      dockerfile: Dockerfile.simple
     ports:
-      - "3001:80"
+      - "18001:80"
+    environment:
+      - VITE_API_URL=http://localhost:18000  # 关键：使用主机端口
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     networks:
       - monitoring
 
-  # 示例Grafana（可选 - 如果使用外部Grafana可删除）
   grafana:
     image: grafana/grafana:latest
     ports:
-      - "3000:3000"
+      - "18300:3000"
     environment:
       - GF_SECURITY_ADMIN_PASSWORD=admin
       - GF_INSTALL_PLUGINS=grafana-clock-panel,grafana-simple-json-datasource
@@ -39,11 +47,10 @@ services:
     networks:
       - monitoring
 
-  # 示例Prometheus（可选）
   prometheus:
     image: prom/prometheus:latest
     ports:
-      - "9090:9090"
+      - "19090:9090"
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml
       - prometheus_data:/prometheus

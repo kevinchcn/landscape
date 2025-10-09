@@ -22,30 +22,61 @@ class TerraformParser:
     def parse_terraform(self, tf_content: str) -> Dict[str, Any]:
         """解析Terraform配置"""
         try:
+            # 预处理：转换Windows换行符为Unix换行符
+            tf_content = self._preprocess_content(tf_content)
+            
+            print(f"Parsing Terraform content: {tf_content[:200]}...")  # 调试信息
+            
             # 尝试解析为HCL2
             parsed = hcl2.loads(tf_content)
+            print(f"Parsed HCL2 data: {json.dumps(parsed, indent=2, default=str)}")  # 调试信息
+            
             return self._extract_resources_from_hcl(parsed)
         except Exception as e:
+            print(f"HCL2 parsing error: {str(e)}")  # 调试信息
             # 如果HCL解析失败，尝试JSON格式
             try:
                 return self._extract_resources_from_json(tf_content)
-            except Exception:
+            except Exception as json_error:
+                print(f"JSON parsing error: {str(json_error)}")  # 调试信息
                 raise ValueError(f"无法解析Terraform配置: {str(e)}")
+    
+    def _preprocess_content(self, content: str) -> str:
+        """预处理Terraform内容"""
+        # 转换Windows换行符为Unix换行符
+        content = content.replace('\r\n', '\n').replace('\r', '\n')
+        
+        # 移除UTF-8 BOM（如果存在）
+        if content.startswith('\ufeff'):
+            content = content[1:]
+            
+        return content
     
     def _extract_resources_from_hcl(self, hcl_data: Dict) -> Dict[str, Any]:
         """从HCL数据提取资源"""
         resources = []
         relationships = []
         
-        # 提取资源
+        print(f"HCL data keys: {hcl_data.keys()}")  # 调试信息
+        
+        # 提取资源 - hcl2 返回的是列表结构
         if 'resource' in hcl_data:
-            for resource_type, resource_instances in hcl_data['resource'].items():
-                if resource_type in self.ALIYUN_RESOURCE_TYPES:
-                    for instance_name, config in resource_instances.items():
-                        resource = self._create_resource_object(
-                            resource_type, instance_name, config
-                        )
-                        resources.append(resource)
+            resource_blocks = hcl_data['resource']
+            print(f"Resource blocks: {resource_blocks}")  # 调试信息
+            
+            for resource_block in resource_blocks:
+                for resource_type, resource_instances in resource_block.items():
+                    print(f"Processing resource type: {resource_type}")  # 调试信息
+                    
+                    if resource_type in self.ALIYUN_RESOURCE_TYPES:
+                        # resource_instances 是列表，包含多个资源实例
+                        for instance_data in resource_instances:
+                            for instance_name, config in instance_data.items():
+                                print(f"Processing instance: {instance_name}")  # 调试信息
+                                resource = self._create_resource_object(
+                                    resource_type, instance_name, config
+                                )
+                                resources.append(resource)
         
         # 构建依赖关系
         relationships = self._build_dependencies(resources, hcl_data)
@@ -62,6 +93,8 @@ class TerraformParser:
     def _extract_resources_from_json(self, json_content: str) -> Dict[str, Any]:
         """从JSON格式的terraform plan提取资源"""
         try:
+            # 预处理JSON内容
+            json_content = self._preprocess_content(json_content)
             plan_data = json.loads(json_content)
             resources = []
             
@@ -77,8 +110,8 @@ class TerraformParser:
                     'resource_types': list(set(r['type'] for r in resources))
                 }
             }
-        except json.JSONDecodeError:
-            raise ValueError("无效的JSON格式")
+        except json.JSONDecodeError as e:
+            raise ValueError(f"无效的JSON格式: {str(e)}")
     
     def _create_resource_object(self, resource_type: str, instance_name: str, config: Dict) -> Dict:
         """创建资源对象"""
@@ -86,6 +119,10 @@ class TerraformParser:
         name = config.get('name', 
                  config.get('instance_name', 
                    config.get('tags', {}).get('name', instance_name)))
+        
+        # 确保配置是字典类型
+        if not isinstance(config, dict):
+            config = {}
         
         return {
             'id': f"{resource_type}.{instance_name}",
@@ -136,14 +173,14 @@ class TerraformParser:
         
         def extract_refs(obj):
             if isinstance(obj, dict):
-                for value in obj.values():
+                for key, value in obj.items():
                     extract_refs(value)
             elif isinstance(obj, list):
                 for item in obj:
                     extract_refs(item)
-            elif isinstance(obj, str) and re.match(r'^\$\{.*\}$', obj):
-                # 提取形如 ${alicloud_vpc.main.id} 的引用
-                matches = re.findall(r'alicloud_\w+\.\w+', obj)
+            elif isinstance(obj, str):
+                # 提取形如 alicloud_vpc.main.id 或 ${alicloud_vpc.main.id} 的引用
+                matches = re.findall(r'(?:alicloud_\w+\.\w+)', obj)
                 dependencies.extend(matches)
         
         extract_refs(attributes)

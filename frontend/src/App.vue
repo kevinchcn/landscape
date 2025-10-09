@@ -135,8 +135,8 @@ const deploying = ref(false)
 const dashboardTitle = ref('基础设施监控')
 const fileInput = ref<HTMLInputElement>()
 
-// API基础URL
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+// API基础URL - 从环境变量获取，开发时使用代理，生产时使用环境变量
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:18000'
 
 // 生命周期
 onMounted(async () => {
@@ -146,10 +146,15 @@ onMounted(async () => {
 // 方法
 const checkHealth = async () => {
   try {
+    console.log('Checking health at:', `${API_BASE}/health`)
     const response = await fetch(`${API_BASE}/health`)
+    if (!response.ok) {
+      throw new Error(`Health check failed: ${response.statusText}`)
+    }
     healthStatus.value = await response.json()
   } catch (error) {
     console.error('健康检查失败:', error)
+    errorMessage.value = `无法连接到后端服务: ${error}`
   }
 }
 
@@ -185,13 +190,16 @@ const parseTerraform = async () => {
     const formData = new FormData()
     formData.append('file', selectedFile.value)
 
+    console.log('Sending request to:', `${API_BASE}/api/parse-terraform`)
+    
     const response = await fetch(`${API_BASE}/api/parse-terraform`, {
       method: 'POST',
       body: formData
     })
 
     if (!response.ok) {
-      throw new Error(`解析失败: ${response.statusText}`)
+      const errorText = await response.text()
+      throw new Error(`解析失败: ${response.status} - ${errorText}`)
     }
 
     terraformData.value = await response.json()
@@ -199,6 +207,7 @@ const parseTerraform = async () => {
     deployResult.value = null
 
   } catch (error: any) {
+    console.error('Parse error:', error)
     errorMessage.value = error.message
   } finally {
     parsing.value = false
@@ -212,13 +221,15 @@ const generateCanvas = async () => {
   errorMessage.value = ''
 
   try {
-    const formData = new FormData()
-    formData.append('terraform_data', JSON.stringify(terraformData.value))
-    formData.append('title', dashboardTitle.value)
-
     const response = await fetch(`${API_BASE}/api/generate-canvas`, {
       method: 'POST',
-      body: formData
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        terraform_data: terraformData.value,
+        title: dashboardTitle.value
+      })
     })
 
     if (!response.ok) {
