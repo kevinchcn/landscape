@@ -40,10 +40,14 @@ Access the application at: http://localhost:3001
 ## 🎯 How It Works
 
 ### Architecture
+```mermaid
 graph LR
     A[Terraform Files] --> B[Parser]
     B --> C[Canvas Generator]
     C --> D[Grafana API]
     D --> E[Live Dashboard]
-    
     F[Prometheus] --> E
+```
+
+### Demo
+<img width="800" height="600" alt="image" src="https://github.com/user-attachments/assets/b206cfbc-a5b6-433e-8e24-ee2cdcb71bc9" />
