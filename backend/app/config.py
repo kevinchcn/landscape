@@ -1,5 +1,5 @@
 import os
-from pydantic_settings import BaseSettings
+from pydantic import BaseSettings
 from typing import List
 
 class Settings(BaseSettings):
@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     app_port: int = int(os.getenv("APP_PORT", "8000"))
     debug: bool = os.getenv("DEBUG", "true").lower() == "true"
     
-    # CORS配置 - 允许所有前端端口
+    # CORS配置
     cors_origins: List[str] = [
         "http://localhost:3000",
         "http://localhost:3001", 
@@ -28,6 +28,5 @@ class Settings(BaseSettings):
     
     class Config:
         env_file = ".env"
-        case_sensitive = False
 
 settings = Settings()

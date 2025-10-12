@@ -117,174 +117,232 @@
   </div>
 </template>
 
-<script setup lang="ts">
+<script>
 import { ref, onMounted } from 'vue'
 
-// 响应式数据
-const selectedFile = ref<File | null>(null)
-const terraformData = ref<any>(null)
-const canvasConfig = ref<any>(null)
-const deployResult = ref<any>(null)
-const healthStatus = ref<any>(null)
-const errorMessage = ref<string>('')
+export default {
+  name: 'App',
+  setup() {
+    // 响应式数据
+    const selectedFile = ref(null)
+    const terraformData = ref(null)
+    const canvasConfig = ref(null)
+    const deployResult = ref(null)
+    const healthStatus = ref(null)
+    const errorMessage = ref('')
 
-const parsing = ref(false)
-const generating = ref(false)
-const deploying = ref(false)
+    const parsing = ref(false)
+    const generating = ref(false)
+    const deploying = ref(false)
 
-const dashboardTitle = ref('基础设施监控')
-const fileInput = ref<HTMLInputElement>()
+    const dashboardTitle = ref('基础设施监控')
+    const fileInput = ref(null)
 
-// API基础URL - 从环境变量获取，开发时使用代理，生产时使用环境变量
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:18000'
+    // API基础URL
+    const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:18000'
 
-// 生命周期
-onMounted(async () => {
-  await checkHealth()
-})
-
-// 方法
-const checkHealth = async () => {
-  try {
-    console.log('Checking health at:', `${API_BASE}/health`)
-    const response = await fetch(`${API_BASE}/health`)
-    if (!response.ok) {
-      throw new Error(`Health check failed: ${response.statusText}`)
-    }
-    healthStatus.value = await response.json()
-  } catch (error) {
-    console.error('健康检查失败:', error)
-    errorMessage.value = `无法连接到后端服务: ${error}`
-  }
-}
-
-const triggerFileInput = () => {
-  fileInput.value?.click()
-}
-
-const handleFileSelect = (event: Event) => {
-  const target = event.target as HTMLInputElement
-  if (target.files && target.files[0]) {
-    selectedFile.value = target.files[0]
-  }
-}
-
-const handleDragOver = (event: DragEvent) => {
-  event.preventDefault()
-}
-
-const handleDrop = (event: DragEvent) => {
-  event.preventDefault()
-  if (event.dataTransfer?.files) {
-    selectedFile.value = event.dataTransfer.files[0]
-  }
-}
-
-const parseTerraform = async () => {
-  if (!selectedFile.value) return
-
-  parsing.value = true
-  errorMessage.value = ''
-
-  try {
-    const formData = new FormData()
-    formData.append('file', selectedFile.value)
-
-    console.log('Sending request to:', `${API_BASE}/api/parse-terraform`)
-    
-    const response = await fetch(`${API_BASE}/api/parse-terraform`, {
-      method: 'POST',
-      body: formData
+    // 生命周期
+    onMounted(async () => {
+      await checkHealth()
     })
 
-    if (!response.ok) {
-      const errorText = await response.text()
-      throw new Error(`解析失败: ${response.status} - ${errorText}`)
+    // 方法
+    const checkHealth = async () => {
+      try {
+        console.log('Checking health at:', `${API_BASE}/health`)
+        const response = await fetch(`${API_BASE}/health`)
+        if (!response.ok) {
+          throw new Error(`Health check failed: ${response.statusText}`)
+        }
+        healthStatus.value = await response.json()
+      } catch (error) {
+        console.error('健康检查失败:', error)
+        errorMessage.value = `无法连接到后端服务: ${error}`
+      }
     }
 
-    terraformData.value = await response.json()
-    canvasConfig.value = null
-    deployResult.value = null
-
-  } catch (error: any) {
-    console.error('Parse error:', error)
-    errorMessage.value = error.message
-  } finally {
-    parsing.value = false
-  }
-}
-
-const generateCanvas = async () => {
-  if (!terraformData.value) return
-
-  generating.value = true
-  errorMessage.value = ''
-
-  try {
-    const response = await fetch(`${API_BASE}/api/generate-canvas`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        terraform_data: terraformData.value,
-        title: dashboardTitle.value
-      })
-    })
-
-    if (!response.ok) {
-      throw new Error(`生成Canvas失败: ${response.statusText}`)
+    const triggerFileInput = () => {
+      fileInput.value?.click()
     }
 
-    canvasConfig.value = await response.json()
-
-  } catch (error: any) {
-    errorMessage.value = error.message
-  } finally {
-    generating.value = false
-  }
-}
-
-const deployToGrafana = async () => {
-  if (!canvasConfig.value) return
-
-  deploying.value = true
-  errorMessage.value = ''
-
-  try {
-    const response = await fetch(`${API_BASE}/api/deploy-to-grafana`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(canvasConfig.value)
-    })
-
-    if (!response.ok) {
-      throw new Error(`部署失败: ${response.statusText}`)
+    const handleFileSelect = (event) => {
+      const target = event.target
+      if (target.files && target.files[0]) {
+        selectedFile.value = target.files[0]
+      }
     }
 
-    const result = await response.json()
-    deployResult.value = result
+    const handleDragOver = (event) => {
+      event.preventDefault()
+    }
 
-  } catch (error: any) {
-    errorMessage.value = error.message
-  } finally {
-    deploying.value = false
+    const handleDrop = (event) => {
+      event.preventDefault()
+      if (event.dataTransfer?.files) {
+        selectedFile.value = event.dataTransfer.files[0]
+      }
+    }
+
+    const parseTerraform = async () => {
+      if (!selectedFile.value) return
+
+      parsing.value = true
+      errorMessage.value = ''
+
+      try {
+        const formData = new FormData()
+        formData.append('file', selectedFile.value)
+
+        console.log('Sending request to:', `${API_BASE}/api/parse-terraform`)
+        
+        const response = await fetch(`${API_BASE}/api/parse-terraform`, {
+          method: 'POST',
+          body: formData
+        })
+
+        if (!response.ok) {
+          const errorText = await response.text()
+          throw new Error(`解析失败: ${response.status} - ${errorText}`)
+        }
+
+        terraformData.value = await response.json()
+        canvasConfig.value = null
+        deployResult.value = null
+
+      } catch (error) {
+        console.error('Parse error:', error)
+        errorMessage.value = error.message
+      } finally {
+        parsing.value = false
+      }
+    }
+
+    const generateCanvas = async () => {
+      if (!terraformData.value) return
+
+      generating.value = true
+      errorMessage.value = ''
+
+      try {
+        const payload = {
+          terraform_data: terraformData.value,
+          title: dashboardTitle.value || '基础设施监控'
+        }
+
+        console.log('Generating canvas with payload:', payload)
+        
+        const response = await fetch(`${API_BASE}/api/generate-canvas`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(payload)
+        })
+
+        if (!response.ok) {
+          throw new Error(`生成Canvas失败: ${response.statusText}`)
+        }
+
+        canvasConfig.value = await response.json()
+        console.log('Canvas generated successfully')
+
+      } catch (error) {
+        errorMessage.value = error.message
+      } finally {
+        generating.value = false
+      }
+    }
+
+    const deployToGrafana = async () => {
+      if (!canvasConfig.value) return
+
+      deploying.value = true
+      errorMessage.value = ''
+
+      try {
+        console.log('Deploying to Grafana...')
+        
+        const response = await fetch(`${API_BASE}/api/deploy-to-grafana`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(canvasConfig.value)
+        })
+
+        if (!response.ok) {
+          throw new Error(`部署失败: ${response.statusText}`)
+        }
+
+        const result = await response.json()
+        deployResult.value = result
+        console.log('Deployment successful:', result)
+
+      } catch (error) {
+        errorMessage.value = error.message
+      } finally {
+        deploying.value = false
+      }
+    }
+
+    const clearError = () => {
+      errorMessage.value = ''
+    }
+
+    return {
+      selectedFile,
+      terraformData,
+      canvasConfig,
+      deployResult,
+      healthStatus,
+      errorMessage,
+      parsing,
+      generating,
+      deploying,
+      dashboardTitle,
+      fileInput,
+      triggerFileInput,
+      handleFileSelect,
+      handleDragOver,
+      handleDrop,
+      parseTerraform,
+      generateCanvas,
+      deployToGrafana,
+      clearError
+    }
   }
-}
-
-const clearError = () => {
-  errorMessage.value = ''
 }
 </script>
 
-<style scoped>
+<style>
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.6;
+  color: #333;
+  background-color: #f8f9fa;
+}
+
 .app-header {
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   color: white;
   padding: 2rem 0;
   text-align: center;
+}
+
+.app-header h1 {
+  margin-bottom: 0.5rem;
+  font-size: 2.5rem;
+}
+
+.app-header p {
+  opacity: 0.9;
+  font-size: 1.1rem;
 }
 
 .app-main {
@@ -304,6 +362,7 @@ const clearError = () => {
   padding: 1rem;
   background: #f8f9fa;
   border-radius: 8px;
+  border: 1px solid #dee2e6;
 }
 
 .status-item {
@@ -379,6 +438,8 @@ const clearError = () => {
   padding: 1rem;
   border-radius: 6px;
   border-left: 4px solid #6c757d;
+  background: white;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
 }
 
 .resource-card.compute {

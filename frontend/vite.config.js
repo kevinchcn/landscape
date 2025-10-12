@@ -5,17 +5,10 @@ export default defineConfig({
   plugins: [vue()],
   server: {
     port: 5173,
-    host: true,
-    proxy: {
-      '/api': {
-        target: 'http://localhost:8000',
-        changeOrigin: true
-      }
-    }
+    host: true
   },
   build: {
     outDir: 'dist',
-    sourcemap: false,
-    chunkSizeWarningLimit: 1600
+    sourcemap: false
   }
 })

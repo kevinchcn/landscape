@@ -7,16 +7,16 @@ RUN apt-get update && apt-get install -y \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-# 复制依赖文件
+# 首先复制依赖文件
 COPY requirements.txt .
 
-# 安装 Python 依赖
+# 安装 Python 依赖（明确指定版本）
 RUN pip install --no-cache-dir -r requirements.txt
 
 # 复制应用代码
 COPY . .
 
-# 创建非root用户（可选）
+# 创建非root用户
 RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app
 USER appuser
 

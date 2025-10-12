@@ -1,0 +1,98 @@
+{
+  "dashboard": {
+    "title": "直接测试Canvas",
+    "description": "直接创建的最简单Canvas测试",
+    "tags": [
+      "test"
+    ],
+    "style": "dark",
+    "timezone": "browser",
+    "panels": [
+      {
+        "id": 1,
+        "type": "canvas",
+        "title": "测试Canvas",
+        "gridPos": {
+          "h": 20,
+          "w": 24,
+          "x": 0,
+          "y": 0
+        },
+        "options": {
+          "inlineEditing": true,
+          "showAdvancedTypes": true
+        },
+        "fieldConfig": {
+          "defaults": {
+            "color": {
+              "mode": "palette-classic"
+            }
+          }
+        },
+        "canvas": {
+          "elements": [
+            {
+              "type": "text",
+              "name": "hello_text",
+              "placement": {
+                "x": 100,
+                "y": 100,
+                "width": 200,
+                "height": 30
+              },
+              "config": {
+                "text": "Hello Canvas! 🎉",
+                "fontSize": 18,
+                "fontWeight": "bold",
+                "color": "#ffffff"
+              }
+            },
+            {
+              "type": "rectangle",
+              "name": "test_box",
+              "placement": {
+                "x": 100,
+                "y": 150,
+                "width": 200,
+                "height": 100
+              },
+              "config": {
+                "background": "#FF6B6B",
+                "border": {
+                  "color": "#2C3E50",
+                  "width": 2
+                },
+                "cornerRadius": 8
+              }
+            },
+            {
+              "type": "text",
+              "name": "box_text",
+              "placement": {
+                "x": 120,
+                "y": 180,
+                "width": 160,
+                "height": 20
+              },
+              "config": {
+                "text": "这是一个测试框",
+                "fontSize": 14,
+                "color": "#ffffff"
+              }
+            }
+          ],
+          "connections": []
+        }
+      }
+    ],
+    "time": {
+      "from": "now-1h",
+      "to": "now"
+    },
+    "refresh": "30s",
+    "schemaVersion": 37,
+    "version": 1
+  },
+  "folderId": 0,
+  "overwrite": true
+}

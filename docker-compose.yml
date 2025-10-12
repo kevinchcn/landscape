@@ -6,10 +6,12 @@ services:
     ports:
       - "18000:8000"
     environment:
-      - GRAFANA_URL=http://grafana:3000
+      - GRAFANA_URL=http://host.docker.internal:18300  # 使用 host.docker.internal
       - GRAFANA_API_KEY=${GRAFANA_API_KEY}
-      - PROMETHEUS_URL=http://prometheus:9090
+      - PROMETHEUS_URL=http://host.docker.internal:19090  # 使用 host.docker.internal
       - DEBUG=True
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # Windows/Mac 支持
     volumes:
       - ./backend:/app
     healthcheck:
@@ -28,10 +30,9 @@ services:
     ports:
       - "18001:80"
     environment:
-      - VITE_API_URL=http://localhost:18000  # 关键：使用主机端口
+      - VITE_API_URL=http://localhost:18000
     depends_on:
-      backend:
-        condition: service_healthy
+      - backend
     networks:
       - monitoring
 
@@ -42,6 +43,7 @@ services:
     environment:
       - GF_SECURITY_ADMIN_PASSWORD=admin
       - GF_INSTALL_PLUGINS=grafana-clock-panel,grafana-simple-json-datasource
+      - GF_FEATURE_TOGGLES_ENABLE=canvas
     volumes:
       - grafana_data:/var/lib/grafana
     networks:

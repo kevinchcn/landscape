@@ -2,6 +2,16 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
+# 告警配置
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+# 加载规则文件
+rule_files: []
+
+# 抓取配置
 scrape_configs:
   - job_name: 'prometheus'
     static_configs:
@@ -14,3 +24,9 @@ scrape_configs:
   - job_name: 'grafana'
     static_configs:
       - targets: ['grafana:3000']
+
+  # 模拟的阿里云指标
+  - job_name: 'alicloud_metrics'
+    static_configs:
+      - targets: ['localhost:9090']
+    metrics_path: /fakemetrics

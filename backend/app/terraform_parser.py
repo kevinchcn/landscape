@@ -8,15 +8,42 @@ class TerraformParser:
     
     # 阿里云资源类型映射
     ALIYUN_RESOURCE_TYPES = {
-        'alicloud_instance': 'ecs',
-        'alicloud_vpc': 'vpc',
-        'alicloud_vswitch': 'vswitch',
-        'alicloud_slb': 'slb',
-        'alicloud_db_instance': 'rds',
-        'alicloud_kvstore_instance': 'redis',
-        'alicloud_oss_bucket': 'oss',
-        'alicloud_nas_file_system': 'nas',
-        'alicloud_security_group': 'security_group'
+        'alicloud_instance': {
+            'category': 'compute',
+            'display_name': 'ECS实例'
+        },
+        'alicloud_vpc': {
+            'category': 'network', 
+            'display_name': 'VPC'
+        },
+        'alicloud_vswitch': {
+            'category': 'network',
+            'display_name': '虚拟交换机'
+        },
+        'alicloud_slb': {
+            'category': 'network',
+            'display_name': '负载均衡'
+        },
+        'alicloud_db_instance': {
+            'category': 'database',
+            'display_name': 'RDS实例'
+        },
+        'alicloud_kvstore_instance': {
+            'category': 'database', 
+            'display_name': 'Redis实例'
+        },
+        'alicloud_oss_bucket': {
+            'category': 'storage',
+            'display_name': 'OSS存储桶'
+        },
+        'alicloud_nas_file_system': {
+            'category': 'storage',
+            'display_name': 'NAS文件系统'
+        },
+        'alicloud_security_group': {
+            'category': 'security',
+            'display_name': '安全组'
+        }
     }
     
     def parse_terraform(self, tf_content: str) -> Dict[str, Any]:
